@@ -12,10 +12,10 @@ from preprocessing import (
     preprocess_lending_club,
     transform_split,
 )
-from utils import DATE_COLUMN, EAD_COLUMN, TARGET_COLUMN
+from utils import DATE_COLUMN, EAD_COLUMN, LEAKAGE_COLUMNS, TARGET_COLUMN
 
 
-FORBIDDEN_FEATURES = {DATE_COLUMN, TARGET_COLUMN}
+FORBIDDEN_FEATURES = {DATE_COLUMN, TARGET_COLUMN, *LEAKAGE_COLUMNS}
 
 
 def _model_feature_columns(processed_frame: pd.DataFrame) -> list[str]:
@@ -26,7 +26,7 @@ def _model_feature_columns(processed_frame: pd.DataFrame) -> list[str]:
 
 
 def test_feature_columns_exclude_target_and_issue_date(minimal_lending_club_frame):
-    """Raw feature selection must drop loan_status and issue_d before any fit."""
+    """Raw feature selection must drop target, date, and configured leakage fields."""
 
     filtered = filter_target(minimal_lending_club_frame)
     engineered, _ = add_engineered_features(filtered)
@@ -37,7 +37,7 @@ def test_feature_columns_exclude_target_and_issue_date(minimal_lending_club_fram
 
 
 def test_preprocessed_splits_exclude_leakage_columns(minimal_lending_club_frame, tmp_path, monkeypatch):
-    """End-to-end preprocessing must not place issue_d or loan_status in model features."""
+    """End-to-end preprocessing must not place configured forbidden fields in model features."""
 
     synthetic_path = tmp_path / "synthetic_lending_club.csv"
     minimal_lending_club_frame.to_csv(synthetic_path, index=False)
@@ -63,7 +63,7 @@ def test_preprocessed_splits_exclude_leakage_columns(minimal_lending_club_frame,
 
 
 def test_transform_split_does_not_leak_raw_target(minimal_lending_club_frame, tmp_path, monkeypatch):
-    """Transformed matrices must not carry issue_d; loan_status stays as label only."""
+    """Transformed matrices exclude forbidden fields; loan_status remains label metadata."""
 
     from pipeline import fit_preprocessing_pipeline
     from preprocessing import sanitize_feature_names
@@ -77,7 +77,7 @@ def test_transform_split_does_not_leak_raw_target(minimal_lending_club_frame, tm
     processed = transform_split(preprocessor, engineered.iloc[:3], names)
     model_features = _model_feature_columns(processed)
 
-    assert DATE_COLUMN not in model_features
+    assert FORBIDDEN_FEATURES.isdisjoint(model_features)
     assert DATE_COLUMN not in processed.columns
     assert TARGET_COLUMN in processed.columns
     assert TARGET_COLUMN not in model_features

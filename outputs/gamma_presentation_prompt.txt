@@ -4,7 +4,7 @@ Project context (use exactly as facts):
 - Project: Credit Risk Probability of Default (PD) prediction on LendingClub loans.
 - Target: Charged Off vs Fully Paid.
 - Dataset: 100,000-row sample from LendingClub accepted loans.
-- Final processed design matrix: 117 features.
+- Final random-split processed design matrix: 102 features.
 - Splits: 61,523 train / 13,184 validation / 13,184 test.
 
 Use these exact model metrics from evaluation:
@@ -14,22 +14,22 @@ Use these exact model metrics from evaluation:
 
 Threshold/recall facts for XGBoost:
 - Optimal threshold on validation (max F1): 0.21 with recall = 0.6293070806512685 (about 62.9%).
-- Recall at threshold 0.40: 0.2556818181818182 (about 25.57%).
-- Recall at threshold 0.30: 0.42348484848484846 (about 42.35%).
+- Validation recall at threshold 0.40: 0.26164331692540704 (about 26.2%).
+- Test recall at threshold 0.40: 0.25795454545454544 (about 25.8%).
 
 SMOTE impact on validation AUC (train only): Logistic Regression delta = -0.000449, Random Forest delta = -0.006926, XGBoost delta = -0.003340. Note that this is expected when the post-filtered dataset already has sufficient minority-class representation and synthetic oversampling can inject extra noise.
 
 Top 5 SHAP features (exact values):
-1) term__36_months = 0.44786617
-2) acc_open_past_24mths = 0.17078875
-3) dti = 0.15111957
-4) installment_to_income = 0.14992595
-5) fico_range_low = 0.13681372
+1) term__36_months = 0.3922031
+2) acc_open_past_24mths = 0.17024764
+3) dti = 0.15589274
+4) installment_to_income = 0.15351115
+5) fico_range_low = 0.117112234
 
 Critical leakage story (must be centerpiece):
-- Earlier model performance was unrealistically high (~0.99 AUC) due to leakage from post-origination payment/recovery style variables.
-- After removing leakage columns, AUC dropped to realistic levels in the mid-0.73 range.
-- Emphasize this as a credibility improvement, not a regression.
+- The committed pipeline excludes 22 leakage/proxy columns, including post-origination payment/recovery fields.
+- A prior narrative mentioned a near-0.99 exploratory result, but no supporting pre-fix metric artifact is committed; label that claim PARTIAL rather than displaying it as a measured comparison.
+- The reproducible committed post-cleanup XGBoost test ROC AUC is 0.7383194557007864.
 
 Ablation fact to include:
 - Tree-based ablation: removing engineered feature bundle changed AUC from 0.7365 to 0.7372 (no real gain from engineered transforms for boosted trees).
@@ -42,7 +42,7 @@ Slide 1 — Title + Motivation
 
 Slide 2 — Problem Definition + Data
 - Define binary target and business objective.
-- State dataset/sample and split sizes exactly: 100,000 rows, 117 features, 61,523 train / 13,184 val / 13,184 test.
+- State dataset/sample and split sizes exactly: 100,000 raw sample rows, 102 model features, 61,523 train / 13,184 val / 13,184 test.
 
 Slide 3 — Pipeline Overview
 - Show end-to-end flow: preprocessing -> model training (LR/RF/XGB) -> evaluation (ROC AUC, Brier) -> calibration/SHAP/ablation.
@@ -50,8 +50,8 @@ Slide 3 — Pipeline Overview
 
 Slide 4 — Leakage Fix Story (centerpiece)
 - Explain what leakage was conceptually.
-- Show “~0.99 AUC before leakage fix -> realistic ~0.73 after fix”.
-- Position this as core scientific validity result.
+- Show the 22-field leakage/proxy exclusion list and the reproducible 0.7383 post-cleanup result.
+- State that the legacy near-0.99 value is narrative-only because its pre-fix metric artifact is not committed.
 
 Slide 5 — Results Table + ROC Curve
 - Include a table with exact ROC AUC and Brier for LR/RF/XGB.
@@ -60,7 +60,7 @@ Slide 5 — Results Table + ROC Curve
 
 Slide 6 — SHAP + Threshold Tradeoff
 - Show top 5 SHAP features with exact importance values and one-line business interpretation each.
-- Show threshold tradeoff: recall 25.57% at 0.40 vs 42.35% at 0.30; frame as business tradeoff between catching defaults and avoiding false rejections.
+- Show the validation threshold tradeoff: recall 62.9% at 0.21 vs 26.2% at 0.40; frame it as a business tradeoff between catching defaults and avoiding false rejections.
 - Add chart/image placeholder labels with exact filenames:
   - outputs/shap_summary.png
   - outputs/shap_importance.png
