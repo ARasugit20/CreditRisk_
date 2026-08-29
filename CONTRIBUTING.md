@@ -24,5 +24,6 @@ Add and verify `anola268@asu.edu` at https://github.com/settings/emails if you p
 pip install -r requirements.txt
 pytest tests/ -v
 ruff check src tests
-bash scripts/run_warehouse.sh   # optional: dbt + DuckDB mart
+bash scripts/run_full_analysis.sh   # golden path: sklearn pipeline on bundled sample
+bash scripts/run_warehouse.sh       # optional: dbt + DuckDB mart export only
 ```

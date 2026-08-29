@@ -23,7 +23,9 @@ TRAIN_OUT_PATH = PROJECT_ROOT / "data" / "mart_features_train.parquet"
 VAL_OUT_PATH = PROJECT_ROOT / "data" / "mart_features_validation.parquet"
 TEST_OUT_PATH = PROJECT_ROOT / "data" / "mart_features_test.parquet"
 
-# Align with the temporal robustness experiment used elsewhere in this repo.
+# Match the temporal experiment documented in docs/MODEL_CARD.md and README
+# (--train-end-date 2015-12-31 --validation-end-date 2016-12-31).
+# Note: preprocessing.py defaults to 2014/2015 unless those CLI flags are passed.
 TRAIN_END_DATE = pd.Timestamp("2015-12-31")
 VALIDATION_END_DATE = pd.Timestamp("2016-12-31")
 

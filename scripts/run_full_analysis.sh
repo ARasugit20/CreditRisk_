@@ -14,7 +14,7 @@ if [[ ! -d "$DATA_DIR" ]]; then
 ERROR: data/ directory is missing.
 
 Create it and add one of:
-  • data/lending_club_sample.csv  — bundled 100k-row sample (real LendingClub, not in git as raw Kaggle dump)
+  • data/lending_club_sample.csv  — bundled 100k-row sample (committed in this repo)
   • data/accepted_2007_to_2018Q4.csv — full Kaggle accepted-loans file (gitignored; download locally)
 
 Quick start without the full Kaggle file:
@@ -45,7 +45,7 @@ if [[ "$has_input" == false ]]; then
 ERROR: data/ exists but no usable input was found.
 
 Place one of these under data/:
-  • lending_club_sample.csv (run: python src/sample_data.py --mode random --rows 100000)
+  • lending_club_sample.csv (included in repo; or run: python src/sample_data.py --mode random --rows 100000)
   • accepted_2007_to_2018Q4.csv (Kaggle LendingClub accepted loans — keep local, never commit)
   • processed_train.csv (already preprocessed splits)
 

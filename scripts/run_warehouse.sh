@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 # Build DuckDB raw layer, run dbt, export mart_features.parquet.
+# Warehouse-only: does not train models. loan_id is export grain, not an ML feature.
+# Golden sklearn E2E path: bash scripts/run_full_analysis.sh
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"

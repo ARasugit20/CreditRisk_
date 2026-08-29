@@ -32,7 +32,13 @@ data/mart_features*.parquet
 
 The local warehouse path is implemented by [`scripts/load_to_duckdb.py`](scripts/load_to_duckdb.py), the five SQL models under [`credit_risk_dbt/models/`](credit_risk_dbt/models/), and [`scripts/export_features.py`](scripts/export_features.py). The dimensional core is [`dim_borrower.sql`](credit_risk_dbt/models/core/dim_borrower.sql) plus [`fct_loan_performance.sql`](credit_risk_dbt/models/core/fct_loan_performance.sql); their `ref()` calls make model dependencies explicit.
 
-The warehouse route is an **optional integration path**. The default experiment runner still creates processed CSV splits with [`src/preprocessing.py`](src/preprocessing.py) and trains from them with [`src/train.py`](src/train.py). Build and validate only the warehouse layer with:
+The warehouse route is an **optional integration path**. The **golden reproducible command** for the committed sample and reported sklearn metrics is:
+
+```bash
+bash scripts/run_full_analysis.sh
+```
+
+That script uses random stratified splits by default. Temporal holdout metrics require the separate commands in [Temporal Robustness Experiment](#temporal-robustness-experiment). Build and validate only the warehouse layer with:
 
 ```bash
 bash scripts/run_warehouse.sh
@@ -130,15 +136,19 @@ python src/preprocessing.py --split-strategy temporal --train-end-date 2015-12-3
 
 ## Quick Start (developers)
 
+**Golden path (reproduces committed sklearn artifacts on the bundled sample):**
+
 ```bash
 pip install -r requirements.txt
 python -m nltk.downloader punkt stopwords   # first run only, for nlp_analysis.py
 bash scripts/run_full_analysis.sh
 ```
 
+This uses **random stratified splits** by default. The headline table above is from that path (`results/test_metrics.csv`). Temporal metrics require the commands in [Temporal Robustness Experiment](#temporal-robustness-experiment).
+
 The runner **fails fast** if `data/` is missing or contains no usable CSV, with instructions to add local data.
 
-Or step-by-step:
+Or step-by-step (requires raw input only if `data/lending_club_sample.csv` is absent):
 
 ```bash
 pip install -r requirements.txt
@@ -173,9 +183,10 @@ Place the Kaggle LendingClub accepted-loans CSV under `data/` and saved model ar
 
 Default data names searched:
 
-- `data/processed_train.csv` and `data/processed_test.csv`
-- raw sample input: `data/accepted_2007_to_2018Q4.csv`
-- generated sample: `data/lending_club_sample.csv` (default input to `preprocessing.py`, matching `sample_data.py` output)
+- committed raw sample: `data/lending_club_sample.csv` (default input to `preprocessing.py`)
+- generated sample: `data/lending_club_sample.csv` via `src/sample_data.py` when the full Kaggle file is present locally
+- full Kaggle dump (gitignored): `data/accepted_2007_to_2018Q4.csv`
+- regenerated splits: `data/processed_train.csv` and `data/processed_test.csv`
 
 **Data directory layout:** Keep CSVs directly under the project `data/` folder. Do not nest another project tree inside `data/`.
 
