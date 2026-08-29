@@ -38,10 +38,10 @@ Source: `results/temporal_metrics.json`, `results/temporal_test_metrics.csv`.
 
 ## Leakage Controls
 
-- All features are constructed using only information available at loan origination
-- Post-origination fields (payments, recoveries, `grade`, `int_rate`, etc.) are excluded via `LEAKAGE_COLUMNS` in `src/utils.py`
-- `issue_d` is used only as the temporal split boundary, not as a model feature
-- Automated checks: `tests/test_no_leakage.py` (CI)
+- The sklearn pipeline excludes **22 configured fields** via `LEAKAGE_COLUMNS` in [`src/utils.py`](src/utils.py). The list mixes post-origination outcome fields (payments, recoveries) with origination-time lender pricing proxies (`grade`, `sub_grade`, `int_rate`, funded amount).
+- `issue_d` is used only as the temporal split boundary, not as a model feature.
+- Automated checks: [`tests/test_no_leakage.py`](tests/test_no_leakage.py) (CI).
+- **PARTIAL — dbt mart boundary:** [`mart_features.sql`](credit_risk_dbt/models/marts/mart_features.sql) exports `grade` and `int_rate` for SQL analytics. The default sklearn path still drops them before training; do not treat the mart as identical to processed CSV features.
 
 ## Explainability
 

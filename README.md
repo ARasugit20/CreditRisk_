@@ -6,7 +6,7 @@ End-to-end **probability-of-default (PD)** modeling on LendingClub loan data: pr
 
 Repository: [github.com/ARasugit20/CreditRisk_](https://github.com/ARasugit20/CreditRisk_)
 
-## Architecture
+## Data platform first
 
 ```
 lending_club_sample.csv
@@ -19,35 +19,48 @@ DuckDB [raw.loans]
 │  staging/stg_loans                      │  ← clean + type-cast
 │  core/dim_borrower                      │  ← borrower segments
 │  core/fct_loan_performance              │  ← fact table
-│  marts/mart_features          ◀── ML    │  ← model reads here
+│  marts/mart_features                    │  ← feature export
 │  marts/mart_default_metrics             │  ← business KPIs
 └─────────────────────────────────────────┘
         │
         ▼  (scripts/export_features.py)
-data/mart_features.parquet
+data/mart_features*.parquet
         │
-        ▼
-XGBoost + Platt calibration (src/)
+        ├── optional mart-backed training: src/train.py
+        └── default experiment path: src/preprocessing.py → src/train.py
 ```
 
-**BQ-ready:** Replace DuckDB with BigQuery by updating `credit_risk_dbt/profiles.yml`.
-dbt models are warehouse-agnostic SQL.
+The local warehouse path is implemented by [`scripts/load_to_duckdb.py`](scripts/load_to_duckdb.py), the five SQL models under [`credit_risk_dbt/models/`](credit_risk_dbt/models/), and [`scripts/export_features.py`](scripts/export_features.py). The dimensional core is [`dim_borrower.sql`](credit_risk_dbt/models/core/dim_borrower.sql) plus [`fct_loan_performance.sql`](credit_risk_dbt/models/core/fct_loan_performance.sql); their `ref()` calls make model dependencies explicit.
 
-**Warehouse commands:** see **[docs/WAREHOUSE.md](docs/WAREHOUSE.md)** or run:
+The warehouse route is an **optional integration path**. The **golden reproducible command** for the committed sample and reported sklearn metrics is:
+
+```bash
+bash scripts/run_full_analysis.sh
+```
+
+That script uses random stratified splits by default. Temporal holdout metrics require the separate commands in [Temporal Robustness Experiment](#temporal-robustness-experiment). Build and validate only the warehouse layer with:
 
 ```bash
 bash scripts/run_warehouse.sh
 ```
 
-## Executive Summary
+See [`docs/WAREHOUSE.md`](docs/WAREHOUSE.md) for the runbook. **PARTIAL — BigQuery portability:** the dbt layer demonstrates a production-style source/staging/core/mart boundary, but the committed profile and SQL are DuckDB-specific. A BigQuery migration requires a BigQuery profile and dialect changes, including date parsing in [`stg_loans.sql`](credit_risk_dbt/models/staging/stg_loans.sql).
 
-**Business problem.** A lender must estimate the probability that a newly originated consumer loan will **charge off** (default) before maturity. Accurate PDs drive pricing (interest rates), portfolio limits, and expected-loss reserves.
+## For data/analytics reviewers
 
-**Target.** Binary default indicator from `loan_status`: **Charged Off = 1**, Fully Paid = 0. Non-terminal statuses are dropped at preprocessing.
+- **SQL transformation:** [`stg_loans.sql`](credit_risk_dbt/models/staging/stg_loans.sql) parses/types source fields and filters terminal loan outcomes.
+- **dbt modeling and lineage:** [`dbt_project.yml`](credit_risk_dbt/dbt_project.yml) configures the project; model dependencies use `source()` and `ref()` from staging through marts.
+- **Dimensional modeling:** [`dim_borrower.sql`](credit_risk_dbt/models/core/dim_borrower.sql) and [`fct_loan_performance.sql`](credit_risk_dbt/models/core/fct_loan_performance.sql) separate borrower dimensions from loan-level facts.
+- **Schema tests:** [`tests/schema.yml`](credit_risk_dbt/tests/schema.yml) declares uniqueness, non-null, accepted-value, and KPI checks.
+- **Lineage-aware feature construction:** [`mart_features.sql`](credit_risk_dbt/models/marts/mart_features.sql) joins only dbt-managed core models; [`export_features.py`](scripts/export_features.py) exports dated Parquet splits.
+- **Local warehouse configuration:** [`profiles.yml`](credit_risk_dbt/profiles.yml) targets `data/credit_risk.duckdb`; the database and Parquet exports are excluded by [`.gitignore`](.gitignore).
 
-**Approach.** Train-only sklearn pipelines (imputation, scaling, one-hot encoding), three classifiers tuned on **PR-AUC**, post-hoc **Platt calibration**, SHAP for global explainability, and **segment / temporal** experiments for robustness—not ad-hoc notebook steps.
+## Key modeling decisions
 
-**Holdout performance (XGBoost, stratified random split):**
+1. **Leakage/proxy exclusion over headline performance.** [`LEAKAGE_COLUMNS`](src/utils.py) and [`outputs/preprocessing_report.json`](outputs/preprocessing_report.json) record 22 excluded fields. The list combines post-origination outcome fields (for example, payments and recoveries) with origination-time lender proxies (`grade`, `sub_grade`, `int_rate`, and funded amount). The committed post-cleanup XGBoost result is ROC AUC **0.7383**, Brier **0.1406**, and ECE **0.0138** in [`results/test_metrics.csv`](results/test_metrics.csv).
+2. **PARTIAL — legacy near-0.99 result.** [`outputs/results_summary.txt`](outputs/results_summary.txt) describes an earlier exploratory run near 0.99 AUC when future payment/recovery fields were retained, but the repository does not contain the underlying pre-fix metric artifact. It is context, not a reproducible benchmark.
+3. **Threshold is a policy lever.** On the validation split, recall changes from **62.9% at 0.21** to **26.2% at 0.40**, with the corresponding precision trade-off recorded in [`results/threshold_comparison.csv`](results/threshold_comparison.csv).
+4. **Temporal validation is the reality check.** XGBoost ROC AUC moves from **0.7377** on the random experiment to **0.7073** on the temporal experiment, a decrease of about **3.0 percentage points**, in [`results/split_comparison.csv`](results/split_comparison.csv).
 
 | Model | ROC AUC | PR AUC | Brier | ECE |
 |-------|---------|--------|-------|-----|
@@ -55,7 +68,7 @@ bash scripts/run_warehouse.sh
 | Random Forest | 0.736 | 0.413 | 0.141 | 0.014 |
 | Logistic Regression | 0.734 | 0.414 | 0.205 | 0.243 |
 
-Full tables: `results/test_metrics.csv`, `results/metrics.json`.
+The table is the stratified random holdout at threshold 0.40; full values are in [`results/test_metrics.csv`](results/test_metrics.csv) and [`results/metrics.json`](results/metrics.json). Temporal holdout values are in [`results/temporal_test_metrics.csv`](results/temporal_test_metrics.csv).
 
 **What drives default (SHAP, XGBoost).** The three strongest signals are **loan term** (36 vs 60 months—longer terms carry higher PD), **recent credit activity** (`acc_open_past_24mths`), and **debt-to-income (`dti`)**. Together they capture affordability and recent credit-seeking behavior beyond raw FICO alone. See `outputs/shap_feature_importance.csv` and the pinned summary plot below.
 
@@ -70,9 +83,13 @@ Interview talking points (PD vs LGD, PR-AUC, calibration, temporal splits, fairn
 
 Model documentation: **[docs/MODEL_CARD.md](docs/MODEL_CARD.md)**.
 
-## Branch History
+## Known limitations / what I would build next
 
-All work from `feature/pd-enhancements-modular-analytics` is **merged into `main`** (PRs #1 and #2). That branch added modular analytics (`pipeline.py`, `segment_analysis.py`, `nlp_analysis.py`, `compare_experiments.py`, train-only preprocessing artifacts). **`main` is the single source of truth**—no separate feature branch is required to reproduce results.
+- The near-0.99 pre-fix result has no committed metric artifact; a reproducible before/after leakage experiment would be required to promote it beyond PARTIAL evidence.
+- Schema tests currently validate keys, targets, dates, and KPI fields in [`credit_risk_dbt/tests/schema.yml`](credit_risk_dbt/tests/schema.yml); production coverage would add freshness and business-range tests.
+- The SQL models use DuckDB-specific functions. Porting to BigQuery requires a second adapter profile plus tested SQL compatibility, not only a configuration swap.
+- Fair-lending analysis is not implemented. [`src/segment_analysis.py`](src/segment_analysis.py) reports operational segments, but it is not a demographic fairness audit.
+- Results use the committed 100,000-row LendingClub sample described in [`outputs/preprocessing_report.json`](outputs/preprocessing_report.json), not the full Kaggle corpus.
 
 ## What This Project Does
 
@@ -119,15 +136,19 @@ python src/preprocessing.py --split-strategy temporal --train-end-date 2015-12-3
 
 ## Quick Start (developers)
 
+**Golden path (reproduces committed sklearn artifacts on the bundled sample):**
+
 ```bash
 pip install -r requirements.txt
 python -m nltk.downloader punkt stopwords   # first run only, for nlp_analysis.py
 bash scripts/run_full_analysis.sh
 ```
 
+This uses **random stratified splits** by default. The headline table above is from that path (`results/test_metrics.csv`). Temporal metrics require the commands in [Temporal Robustness Experiment](#temporal-robustness-experiment).
+
 The runner **fails fast** if `data/` is missing or contains no usable CSV, with instructions to add local data.
 
-Or step-by-step:
+Or step-by-step (requires raw input only if `data/lending_club_sample.csv` is absent):
 
 ```bash
 pip install -r requirements.txt
@@ -162,9 +183,10 @@ Place the Kaggle LendingClub accepted-loans CSV under `data/` and saved model ar
 
 Default data names searched:
 
-- `data/processed_train.csv` and `data/processed_test.csv`
-- raw sample input: `data/accepted_2007_to_2018Q4.csv`
-- generated sample: `data/lending_club_sample.csv` (default input to `preprocessing.py`, matching `sample_data.py` output)
+- committed raw sample: `data/lending_club_sample.csv` (default input to `preprocessing.py`)
+- generated sample: `data/lending_club_sample.csv` via `src/sample_data.py` when the full Kaggle file is present locally
+- full Kaggle dump (gitignored): `data/accepted_2007_to_2018Q4.csv`
+- regenerated splits: `data/processed_train.csv` and `data/processed_test.csv`
 
 **Data directory layout:** Keep CSVs directly under the project `data/` folder. Do not nest another project tree inside `data/`.
 

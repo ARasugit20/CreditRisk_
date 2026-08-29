@@ -1,5 +1,5 @@
 {
-  "input_path": "/Users/adityaranjan/Desktop/cse475-project/credit_risk_pd/data/lending_club_sample.csv",
+  "input_path": "data/lending_club_sample.csv",
   "raw_shape": [
     100000,
     151

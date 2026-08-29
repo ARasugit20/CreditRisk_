@@ -35,7 +35,7 @@ This repo uses **Platt scaling** via `CalibratedClassifierCV(..., method="sigmoi
 | Split | How | Risk addressed |
 |-------|-----|----------------|
 | **Random (stratified)** | 70/15/15 on shuffled loans | Maximizes i.i.d. holdout for model comparison |
-| **Temporal** | Train ≤ 2014, val 2015, test > 2015 by `issue_d` | **Data leakage through time**—models must generalize to future vintages |
+| **Temporal** | Train through 2015-12-31, validation through 2016-12-31, holdout afterward by `issue_d` | **Data leakage through time**—models must generalize to future vintages |
 
 Random splits can **inflate performance** if future macro conditions or policy changes differ from training. The temporal experiment (`--split-strategy temporal`) in `src/preprocessing.py` stress-tests robustness; compare `results/test_metrics.csv` vs `results/temporal_test_metrics.csv`.
 
